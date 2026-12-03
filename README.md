@@ -47,14 +47,9 @@ Después del `npm i`, el repo consumidor queda con tres líneas de pegamento:
 ```js
 // api/mcp.mjs
 import { crearMcp } from '@ingadhoc/docs-platform/mcp-handler';
-import { crearFeedback } from '@ingadhoc/docs-platform/feedback';
 import * as indice from '@ingadhoc/docs-platform/indice';
 import { config } from '../docs.mcp.config.mjs';
-const { handler } = crearMcp({
-  config,
-  indice,
-  crearIssue: crearFeedback(config.feedback),
-});
+const { handler } = crearMcp({ config, indice });
 export default handler; // sin default export Vercel no encuentra el handler
 ```
 
@@ -143,11 +138,10 @@ directorio antes de subirlo.
 | Import | Qué es |
 |---|---|
 | `@ingadhoc/docs-platform/indice` | motor de búsqueda: `buscar()`, `leer()`, `mapa()` sobre el índice que emite el build. Es el único que usa `minisearch` |
-| `@ingadhoc/docs-platform/mcp-handler` | `crearMcp({config, indice, crearIssue})`: las tools, sus schemas por eje, el Bearer y el transporte |
+| `@ingadhoc/docs-platform/mcp-handler` | `crearMcp({config, indice})`: las tools, sus schemas por eje, el Bearer y el transporte |
 | `@ingadhoc/docs-platform/gate` | `decidir(request, env, {audiencias})` / `crearGate(config)`: la decisión del middleware del edge |
 | `@ingadhoc/docs-platform/auth` | comparación de tokens en tiempo constante (usa `node:crypto`: **solo** del lado de la función) |
 | `@ingadhoc/docs-platform/tokens` | la gramática de `DOCS_MCP_TOKENS`, una sola vez, compartida entre el edge y la función |
-| `@ingadhoc/docs-platform/feedback` | `crearFeedback(config)`: la tool que abre el issue de `docs-feedback` |
 | `@ingadhoc/docs-platform/config` | `cargarConfig()` / `validarConfig()`: el validador del `docs.config.json` |
 | `@ingadhoc/docs-platform/middleware` | el `middleware.js` de referencia (el que va en la raíz del consumidor) |
 | `@ingadhoc/docs-platform/docusaurus-plugin` | el plugin de Docusaurus: registra los componentes MDX, el CSS del theme, el buscador del sitio y la página de cambios de los previews (ver *La capa de theme*, *El buscador del sitio* y *La página de cambios del preview*) |

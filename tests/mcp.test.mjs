@@ -9,18 +9,15 @@
  *      (`indice.mjs` se unifica aparte y tiene sus propios tests): el índice
  *      entra inyectado (`fixtures/indice-fake.mjs`) y lo que se prueba es el
  *      cableado — el eje que llega con el nombre correcto, el gate, el Bearer,
- *      el transporte, el payload de feedback.
+ *      el transporte.
  *   2. Todo caso corre para los TRES dialectos medidos (`fixtures/configs.mjs`).
  *      Un test que solo pasa con una config no prueba que el núcleo unifique.
- *
- * Cero red: el `fetch` de feedback se stubea.
  */
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import { consumidorDe, igual, parsearTokens } from '../lib/mcp/auth.mjs';
-import { crearFeedback } from '../lib/mcp/feedback.mjs';
 import { crearGate } from '../lib/mcp/gate.mjs';
 import { paresDeTokens } from '../lib/mcp/tokens.mjs';
 import { CONFIG_ADHOC, CONFIG_OBA, CONFIG_ODUMBO } from './fixtures/configs.mjs';
@@ -225,124 +222,6 @@ describe('gate', () => {
   });
 });
 
-// ────────────────────────────────────────────────────────────── feedback
-
-describe('feedback', () => {
-  function conFetch(respuesta) {
-    const capturado = [];
-    const original = globalThis.fetch;
-    globalThis.fetch = async (url, init) => {
-      capturado.push({ url, init, body: JSON.parse(init.body) });
-      return respuesta();
-    };
-    return { capturado, restaurar: () => (globalThis.fetch = original) };
-  }
-
-  const okGitHub = () => new Response(JSON.stringify({ number: 7, html_url: 'https://gh/7' }), { status: 201 });
-
-  // OJO: `await fn()` DENTRO del try. Con `return fn()` el `finally` corre
-  // antes de que el cuerpo async termine y el segundo `crearIssue` de un
-  // mismo caso ve el entorno ya restaurado (falso 'no-configurado').
-  async function conEnv(fn) {
-    const antes = { repo: process.env.GITHUB_REPO, tok: process.env.DOCS_FEEDBACK_GITHUB_TOKEN };
-    process.env.GITHUB_REPO = 'ingadhoc/x-docs';
-    process.env.DOCS_FEEDBACK_GITHUB_TOKEN = 'ghp_x';
-    try {
-      return await fn();
-    } finally {
-      if (antes.repo === undefined) delete process.env.GITHUB_REPO;
-      else process.env.GITHUB_REPO = antes.repo;
-      if (antes.tok === undefined) delete process.env.DOCS_FEEDBACK_GITHUB_TOKEN;
-      else process.env.DOCS_FEEDBACK_GITHUB_TOKEN = antes.tok;
-    }
-  }
-
-  it('sin GITHUB_REPO ni token la tool RESPONDE, no rompe', async () => {
-    const antes = process.env.GITHUB_REPO;
-    delete process.env.GITHUB_REPO;
-    const r = await crearFeedback(CONFIG_OBA.feedback)({ slug: 'x', problema: 'y', buildId: 'b' });
-    if (antes !== undefined) process.env.GITHUB_REPO = antes;
-    assert.equal(r.ok, false);
-    assert.equal(r.motivo, 'no-configurado');
-    assert.match(r.mensaje, /seguí respondiendo normalmente/);
-  });
-
-  it('eje versión: el issue lleva la línea del eje y NO prefija el título', async () => {
-    await conEnv(async () => {
-      const { capturado, restaurar } = conFetch(okGitHub);
-      const r = await crearFeedback(CONFIG_OBA.feedback)({
-        slug: 'manual/facturas',
-        problema: 'Falta el paso 3',
-        eje: '19',
-        clientId: 'tuqui',
-        buildId: 'b1',
-      });
-      restaurar();
-      assert.deepEqual(r, { ok: true, numero: 7, url: 'https://gh/7', label: 'docs-feedback' });
-      const { body } = capturado[0];
-      assert.equal(body.title, '[docs-feedback] manual/facturas');
-      assert.match(body.body, /\*\*Versión\*\*: 19/);
-      assert.match(body.body, /\*\*Consumidor\*\*: tuqui/);
-      assert.match(body.body, /\*\*Build del índice\*\*: b1/);
-      assert.deepEqual(body.labels, ['docs-feedback']);
-      assert.equal(capturado[0].url, 'https://api.github.com/repos/ingadhoc/x-docs/issues');
-    });
-  });
-
-  it('eje project: prefija el título (el eje decide a qué repo se rutea) y suma la nota', async () => {
-    await conEnv(async () => {
-      const { capturado, restaurar } = conFetch(okGitHub);
-      await crearFeedback(CONFIG_ADHOC.feedback)({ slug: 'index', problema: 'p', eje: 'oba', buildId: 'b' });
-      restaurar();
-      const { body } = capturado[0];
-      assert.equal(body.title, '[docs-feedback] oba: index');
-      assert.match(body.body, /\*\*Project\*\*: oba/);
-      assert.match(body.body, /el arreglo va en el repo del project/);
-    });
-  });
-
-  it('sin valor de eje lo dice, no lo inventa', async () => {
-    await conEnv(async () => {
-      const { capturado, restaurar } = conFetch(okGitHub);
-      await crearFeedback(CONFIG_ADHOC.feedback)({ slug: 'index', problema: 'p', buildId: 'b' });
-      restaurar();
-      assert.equal(capturado[0].body.title, '[docs-feedback] index');
-      assert.match(capturado[0].body.body, /\*\*Project\*\*: \(no declarado\)/);
-      assert.match(capturado[0].body.body, /\*\*Consumidor\*\*: \(anónimo\)/);
-    });
-  });
-
-  it('corpus sin eje: el issue no menciona ningún eje', async () => {
-    await conEnv(async () => {
-      const { capturado, restaurar } = conFetch(okGitHub);
-      await crearFeedback({ eje: { tipo: 'none' } })({ slug: 'x', problema: 'p', buildId: 'b' });
-      restaurar();
-      const lineas = capturado[0].body.body.split('\n');
-      assert.equal(lineas[1], '**Consumidor**: (anónimo)');
-    });
-  });
-
-  it('GitHub que rechaza y red caída se reportan, no tiran', async () => {
-    await conEnv(async () => {
-      let { restaurar } = conFetch(() => new Response('sin permisos', { status: 403 }));
-      const r403 = await crearFeedback(CONFIG_OBA.feedback)({ slug: 'x', problema: 'p', buildId: 'b' });
-      restaurar();
-      assert.equal(r403.ok, false);
-      assert.equal(r403.motivo, 'http-403');
-      assert.match(r403.mensaje, /sin permisos/);
-
-      const original = globalThis.fetch;
-      globalThis.fetch = async () => {
-        throw new Error('ECONNRESET');
-      };
-      const rRed = await crearFeedback(CONFIG_OBA.feedback)({ slug: 'x', problema: 'p', buildId: 'b' });
-      globalThis.fetch = original;
-      assert.equal(rRed.motivo, 'red');
-      assert.match(rRed.mensaje, /ECONNRESET/);
-    });
-  });
-});
-
 // ──────────────────────────────────────────────────── handler HTTP del MCP
 
 /**
@@ -369,11 +248,7 @@ describe('handler HTTP', { skip: crearMcp ? false : 'faltan mcp-handler / zod' }
     if (!tokens) delete process.env.DOCS_MCP_TOKENS;
     else process.env.DOCS_MCP_TOKENS = tokens;
     const fake = indice ?? crearIndiceFake({ tipo: config.eje?.tipo ?? 'version' });
-    const mcp = crearMcp({
-      config,
-      indice: fake,
-      crearIssue: config.feedback ? crearFeedback(config.feedback) : null,
-    });
+    const mcp = crearMcp({ config, indice: fake });
     if (antes.a === undefined) delete process.env.DOCS_AUDIENCE;
     else process.env.DOCS_AUDIENCE = antes.a;
     if (antes.t === undefined) delete process.env.DOCS_MCP_TOKENS;
@@ -399,15 +274,14 @@ describe('handler HTTP', { skip: crearMcp ? false : 'faltan mcp-handler / zod' }
   const describeParam = (tools, nombre, param) =>
     tools.find((t) => t.name === nombre).inputSchema.properties[param].description;
 
-  it('oba (eje version, audiencia interna): cuatro tools y el filtro se llama `version`', async () => {
+  it('oba (eje version, audiencia interna): tres tools y el filtro se llama `version`', async () => {
     const { handler } = montar(CONFIG_OBA);
     const r = await handler(rpc('tools/list', {}, 'tok-tuqui'));
     assert.equal(r.status, 200);
     const { result } = await leerRpc(r);
-    assert.deepEqual(result.tools.map((t) => t.name).sort(), ['buscar', 'feedback', 'leer', 'mapa']);
+    assert.deepEqual(result.tools.map((t) => t.name).sort(), ['buscar', 'leer', 'mapa']);
     assert.deepEqual(props(result.tools, 'buscar'), ['modules', 'page', 'q', 'seccion', 'version']);
     assert.deepEqual(props(result.tools, 'leer'), ['ancla', 'page', 'slug', 'version']);
-    assert.deepEqual(props(result.tools, 'feedback'), ['problema', 'slug', 'version']);
     // La prosa del or-fallback solo sale si el corpus la tiene.
     assert.match(result.tools.find((t) => t.name === 'buscar').description, /or-fallback/);
     // Y su contracara (75201): el motor no puede detectar el match confiado y
@@ -433,14 +307,13 @@ describe('handler HTTP', { skip: crearMcp ? false : 'faltan mcp-handler / zod' }
     assert.match(describeParam(result.tools, 'leer', 'version'), /aplica a todas las versiones/);
   });
 
-  it('mapa, buscar y leer se declaran de solo lectura; feedback no', async () => {
+  it('mapa, buscar y leer se declaran de solo lectura', async () => {
     const { handler } = montar(CONFIG_OBA);
     const { result } = await leerRpc(await handler(rpc('tools/list', {}, 'tok-tuqui')));
     const anotaciones = (nombre) => result.tools.find((t) => t.name === nombre).annotations;
     for (const nombre of ['mapa', 'buscar', 'leer']) {
       assert.deepEqual(anotaciones(nombre), { readOnlyHint: true, openWorldHint: false }, nombre);
     }
-    assert.deepEqual(anotaciones('feedback'), { readOnlyHint: false, destructiveHint: false });
   });
 
   it('eje version SIN artículos bajo el comodín: la prosa CROSS-VERSION no sale', async () => {
@@ -571,8 +444,8 @@ describe('handler HTTP', { skip: crearMcp ? false : 'faltan mcp-handler / zod' }
     const desc = describeParam(r2.tools, 'buscar', 'paises');
     assert.match(desc, /El filtro es duro y excluye/);
     assert.match(desc, /Un artículo sin país aplica a todos y se devuelve siempre/);
-    // El país NO es un eje: no aparece en `leer()` ni en `feedback()`, que son
-    // las tools cuyo parámetro identifica UN artículo.
+    // El país NO es un eje: no aparece en `leer()`, la tool cuyo parámetro
+    // identifica UN artículo.
     assert.deepEqual(props(r2.tools, 'leer'), ['ancla', 'page', 'slug', 'version']);
   });
 
@@ -757,7 +630,7 @@ describe('handler HTTP', { skip: crearMcp ? false : 'faltan mcp-handler / zod' }
     assert.equal(fake.llamadas.filter((l) => l[0] === 'leer').at(-1)[1].ancla, 'entorno');
   });
 
-  it('audiencia pública: sin auth, y SIN la tool feedback', async () => {
+  it('audiencia pública: sin auth', async () => {
     const { handler } = montar(CONFIG_OBA, { audiencia: 'publico', tokens: null });
     const r = await handler(rpc('tools/list', {}));
     assert.equal(r.status, 200);
@@ -840,36 +713,6 @@ describe('handler HTTP', { skip: crearMcp ? false : 'faltan mcp-handler / zod' }
     const payload = JSON.parse(result.content[0].text);
     assert.equal(payload.encontrado, true);
     assert.match(payload.body, /produccion/);
-  });
-
-  it('tools/call feedback manda el eje al issue y devuelve el buildId', async () => {
-    const original = globalThis.fetch;
-    const vistos = [];
-    globalThis.fetch = async (url, init) => {
-      vistos.push(JSON.parse(init.body));
-      return new Response(JSON.stringify({ number: 3, html_url: 'https://gh/3' }), { status: 201 });
-    };
-    process.env.GITHUB_REPO = 'ingadhoc/x-docs';
-    process.env.DOCS_FEEDBACK_GITHUB_TOKEN = 'ghp_x';
-    try {
-      const { handler } = montar(CONFIG_ADHOC);
-      const { result } = await leerRpc(
-        await handler(
-          rpc('tools/call', { name: 'feedback', arguments: { slug: 'index', problema: 'falta X', project: 'oba' } }, 'tok-tuqui'),
-        ),
-      );
-      const payload = JSON.parse(result.content[0].text);
-      assert.equal(payload.ok, true);
-      assert.equal(payload.numero, 3);
-      assert.equal(payload.buildId, '2026-08-20T00:00:00.000Z');
-      assert.equal(vistos[0].title, '[docs-feedback] oba: index');
-      // El clientId es la única trazabilidad que hay: tiene que llegar.
-      assert.match(vistos[0].body, /\*\*Consumidor\*\*: tuqui/);
-    } finally {
-      globalThis.fetch = original;
-      delete process.env.GITHUB_REPO;
-      delete process.env.DOCS_FEEDBACK_GITHUB_TOKEN;
-    }
   });
 
   it('índice roto: las tools lo dicen y no inventan (la función no queda muerta)', async () => {

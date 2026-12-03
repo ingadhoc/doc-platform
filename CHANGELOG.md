@@ -14,6 +14,17 @@ archivo es el que dice qué se están perdiendo mientras no suben el pin.
 
 ---
 
+## v0.36.0 — 2026-12-03
+
+- **mcp-handler: sale la tool `feedback`.** El MCP ofrece solo `mapa`,
+  `buscar` y `leer`. El feedback sobre la docu lo carga una persona con
+  `tuqui-report-feedback`, en el proyecto 1458 de Odoo: la tool abría issues
+  que nadie procesaba. `crearMcp()` ya no recibe `crearIssue`, y sale el
+  export `@ingadhoc/docs-platform/feedback`. Para el consumidor: sacar el
+  import de `crearFeedback` y el `crearIssue` de `api/mcp.mjs`, las claves
+  `feedback` y `feedbackRutea` del config del MCP, y `GITHUB_REPO` y
+  `DOCS_FEEDBACK_GITHUB_TOKEN` del deploy.
+
 ## v0.35.1 — 2026-11-06
 
 - **theme: la página `/changes` se lee mejor.** El diff va con la letra del
