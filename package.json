@@ -1,6 +1,6 @@
 {
   "name": "@ingadhoc/docs-platform",
-  "version": "0.35.1",
+  "version": "0.36.0",
   "description": "Plataforma de documentación de Adhoc: motor de búsqueda, MCP, gate de audiencia y middleware — consumida pineada por los repos de contenido (ADR 0006 de knowledge-management)",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
@@ -11,7 +11,6 @@
     "./gate": "./lib/mcp/gate.mjs",
     "./auth": "./lib/mcp/auth.mjs",
     "./tokens": "./lib/mcp/tokens.mjs",
-    "./feedback": "./lib/mcp/feedback.mjs",
     "./mcp-handler": "./lib/mcp/mcp-handler.mjs",
     "./middleware": "./lib/middleware.js",
     "./config": "./lib/config.mjs",

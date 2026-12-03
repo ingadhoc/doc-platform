@@ -51,7 +51,6 @@ export const CONFIG_OBA = {
     '`buscar()` para encontrar (filtrá SIEMPRE por la versión de Odoo que te pidieron), ' +
     '`leer()` para citar. Citá con la URL canónica más el ancla del heading. ' +
     'La versión pedida manda: nunca cites un artículo de otra versión sin decirlo.',
-  feedback: { eje: EJE_VERSION },
 };
 
 
@@ -79,7 +78,6 @@ export const CONFIG_ODUMBO = {
     'con Odoo). Flujo: `mapa()` para orientarte, `buscar()` para encontrar, `leer()` ' +
     'para citar. Citá con la URL canónica más el ancla del heading. Este corpus NO ' +
     'tiene eje de versión: no inventes una ni supongas que te falta un filtro.',
-  feedback: { eje: { tipo: 'none' } },
 };
 
 export const CONFIG_ADHOC = {
@@ -93,7 +91,6 @@ export const CONFIG_ADHOC = {
   },
   eje: EJE_PROJECT,
   filtros: { modules: false, seccion: 'Sección dentro del project (el subpath de su árbol de docs).' },
-  feedbackRutea: true,
   instructions:
     'Documentación interna de Adhoc: cómo trabajamos. El contenido viene de varios ' +
     'projects del patrón adhoc-way (adhoc-way, oba, odumbo…), y el project es el eje que ' +
@@ -102,8 +99,4 @@ export const CONFIG_ADHOC = {
     'citar. Citá con la URL canónica más el ancla del heading, y decí SIEMPRE de qué project ' +
     'es lo que citás: dos projects documentan temas parecidos con criterios propios, y ' +
     'atribuir mal una definición es peor que no encontrarla.',
-  feedback: {
-    eje: EJE_PROJECT,
-    notas: ['_El contenido se trae por pull: el arreglo va en el repo del project, no acá._'],
-  },
 };
