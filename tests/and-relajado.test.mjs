@@ -1,5 +1,5 @@
 /**
- * The reader's relaxed AND: a conversational query with few complete matches
+ * The relaxed AND: a conversational query with few complete matches
  * also gets the pages missing at most a third of its terms.
  * `node --test and-relajado.test.mjs`.
  */
@@ -26,7 +26,7 @@ const motor = crearMotor({
 });
 const buscar = (q, perfil = PERFIL.persona) => motor.buscar({ q, perfil });
 
-describe('and relajado: sólo la persona, sólo con pocas coincidencias completas', () => {
+describe('and relajado: sólo con pocas coincidencias completas', () => {
   it('una palabra de relleno ya no deja afuera la página buena', () => {
     const r = buscar('¿Cómo cargo un cheque rechazado?');
     assert.equal(r.modo, 'and-relajado');
@@ -64,12 +64,22 @@ describe('and relajado: sólo la persona, sólo con pocas coincidencias completa
     assert.ok(r.resultados.some((h) => h.cobertura < 1), JSON.stringify(r.resultados.map((h) => h.cobertura)));
   });
 
-  it('el agente no relaja aunque haya pocas coincidencias completas', () => {
-    const r = buscar('entregar mitad pedido', PERFIL.agente);
-    assert.notEqual(r.modo, 'and-relajado');
+  it('sin coincidencias completas el agente sigue con su relleno or', () => {
+    assert.equal(buscar('entregar mitad pedido', PERFIL.agente).modo, 'or-fallback');
+    assert.equal(buscar('¿Cómo cargo un cheque rechazado?', PERFIL.agente).modo, 'or-fallback');
   });
 
-  it('el agente no cambia: sigue con su relleno or', () => {
-    assert.equal(buscar('¿Cómo cargo un cheque rechazado?', PERFIL.agente).modo, 'or-fallback');
+  it('con una coincidencia completa por casualidad, el agente relaja y trae la página buena', () => {
+    const otro = crearMotor({
+      ...base,
+      build: { ...base.build, articulos: 2 },
+      articulos: [
+        articulo('rechazo', 'Rechazo de un cheque de terceros', '# Rechazo de un cheque de terceros\n\nRegistrar el cheque rechazado por el banco.\n'),
+        articulo('notas', 'Notas de crédito', '# Notas de crédito\n\nSi cargo una nota por un cheque rechazado, se anula.\n'),
+      ],
+    });
+    const r = otro.buscar({ q: '¿Cómo cargo un cheque rechazado?', perfil: PERFIL.agente });
+    assert.equal(r.modo, 'and-relajado');
+    assert.ok(r.resultados.some((h) => h.slug === 'rechazo'), JSON.stringify(r.resultados.map((h) => h.slug)));
   });
 });

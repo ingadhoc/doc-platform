@@ -14,6 +14,20 @@ archivo es el que dice qué se están perdiendo mientras no suben el pin.
 
 ---
 
+## v0.37.0 — 2026-12-15
+
+- **motor: el agente también relaja el `and` cuando sólo uno o dos artículos
+  tienen todos los términos.** Una palabra de la pregunta que la página buena
+  no dice («cómo **creo** un diario de exportación», «actualizar stock
+  **existente** de forma masiva desde Excel») dejaba como único resultado un
+  artículo que las tenía todas por casualidad, y la página buena quedaba
+  afuera. Ahora se suman los que tienen dos tercios de los términos, con
+  `modo: "and-relajado"`, igual que en el buscador del sitio. Con cero
+  completos el agente sigue con su relleno OR, que trae más y pide verificar.
+  `persona` no cambia. Medido con el banco sobre oba-docs, perfil agente:
+  validación @3 74 % → 78 % y MRR 0,696 → 0,728, sin casos que empeoren en el
+  golden set, los ciegos ni la validación; tuqui-docs sin medir.
+
 ## v0.36.0 — 2026-12-03
 
 - **mcp-handler: sale la tool `feedback`.** El MCP ofrece solo `mapa`,
